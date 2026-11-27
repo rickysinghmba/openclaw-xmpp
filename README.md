@@ -2,6 +2,10 @@
 
 # @rickysinghmba/openclaw-xmpp
 
+[![CI](https://github.com/rickysinghmba/openclaw-xmpp/actions/workflows/ci.yml/badge.svg)](https://github.com/rickysinghmba/openclaw-xmpp/actions/workflows/ci.yml)
+[![ClawHub](https://img.shields.io/badge/ClawHub-plugin-22D3EE)](https://clawhub.ai/plugins/@rickysinghmba/openclaw-xmpp)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 An [XMPP](https://xmpp.org) (Jabber) channel for [OpenClaw](https://openclaw.ai). Chat with your
 agent from any XMPP client, such as Conversations, Monal, Gajim, Dino, Cheogram or Snikket, in direct
 messages and in group chat rooms (XEP-0045).
@@ -178,7 +182,7 @@ server, create two test accounts and point `XMPP_TEST_ENV` at a file containing 
 `localhost`, also set `XMPP_TEST_SERVICE` and `XMPP_TEST_MUC`.
 
 Parts of the channel wiring are adapted from OpenClaw's MIT-licensed IRC channel plugin. See
-[LICENSE](LICENSE).
+[NOTICE](NOTICE).
 
 ## License
 
