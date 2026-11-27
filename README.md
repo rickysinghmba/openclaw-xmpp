@@ -161,6 +161,10 @@ register the `xmpp` channel, so install one or the other.
 - Stream Management (XEP-0198) is turned off. The XMPP library's counter disagrees with Prosody 13,
   so the bot relies on pings and reconnecting instead.
 
+## Roadmap
+
+See [ROADMAP.md](https://github.com/rickysinghmba/openclaw-xmpp/blob/main/ROADMAP.md) for what is planned next.
+
 ## Development
 
 ```bash
