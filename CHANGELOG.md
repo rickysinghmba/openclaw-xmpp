@@ -2,6 +2,13 @@
 
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## 0.1.2 - 2026-11-27
+
+- Clearer name and description so the plugin can be found by searching for Jabber, group chat,
+  MUC, self-hosted chat or Prosody. No behaviour changes.
+- The OpenClaw attribution moved from `LICENSE` to `NOTICE`, which now ships in the package.
+- README adds badges and links to the roadmap.
+
 ## 0.1.1 - 2026-11-27
 
 ### Security

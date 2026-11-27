@@ -1,7 +1,7 @@
 {
   "id": "xmpp",
-  "name": "XMPP",
-  "description": "XMPP (Jabber) channel: direct messages and group chat rooms from any XMPP client.",
+  "name": "XMPP (Jabber) Channel",
+  "description": "XMPP (Jabber) channel for OpenClaw: private, self-hosted chat with your agent in direct messages and group chat rooms (MUC). Works with XMPP clients such as Conversations, Gajim, Monal, Dino and Snikket. Tested with a Prosody server.",
   "categories": [
     "channels"
   ],

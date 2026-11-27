@@ -8,7 +8,8 @@
 
 An [XMPP](https://xmpp.org) (Jabber) channel for [OpenClaw](https://openclaw.ai). Chat with your
 agent from any XMPP client, such as Conversations, Monal, Gajim, Dino, Cheogram or Snikket, in direct
-messages and in group chat rooms (XEP-0045).
+messages and in group chat rooms (MUC, XEP-0045). It works with a server you host yourself, such as
+Prosody.
 
 XMPP is an open standard and you can run your own server, so neither your chats nor your contact
 list has to go through a company.
