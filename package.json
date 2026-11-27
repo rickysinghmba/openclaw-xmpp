@@ -1,0 +1,154 @@
+{
+  "name": "openclaw-xmpp",
+  "version": "0.1.0",
+  "description": "XMPP (Jabber) channel for OpenClaw: chat with your agent from Conversations, Gajim, Monal, Dino or Snikket, in direct messages and group chat rooms.",
+  "type": "module",
+  "license": "MIT",
+  "author": "rickysinghmba",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rickysinghmba/openclaw-xmpp.git"
+  },
+  "homepage": "https://github.com/rickysinghmba/openclaw-xmpp#readme",
+  "bugs": {
+    "url": "https://github.com/rickysinghmba/openclaw-xmpp/issues"
+  },
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "openclaw-channel",
+    "xmpp",
+    "jabber",
+    "chat",
+    "muc",
+    "self-hosted"
+  ],
+  "files": [
+    "dist",
+    "assets",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/sync-manifest.mjs",
+    "test": "npm run build && node --test test/*.test.ts",
+    "prepack": "npm run build && node scripts/prune-bundled.mjs"
+  },
+  "dependencies": {
+    "@xmpp/client": "0.14.0",
+    "ltx": "3.1.2",
+    "zod": "4.6.7"
+  },
+  "bundledDependencies": [
+    "@xmpp/client",
+    "ltx",
+    "zod"
+  ],
+  "peerDependencies": {
+    "openclaw": ">=2026.11.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=24.16.0 <25 || >=26.1.0"
+  },
+  "openclaw": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "runtimeExtensions": [
+      "./dist/index.js"
+    ],
+    "setupEntry": "./src/setup-entry.ts",
+    "runtimeSetupEntry": "./dist/setup-entry.js",
+    "channel": {
+      "id": "xmpp",
+      "label": "XMPP",
+      "selectionLabel": "XMPP / Jabber (JID + Password)",
+      "detailLabel": "XMPP",
+      "docsPath": "https://github.com/rickysinghmba/openclaw-xmpp#readme",
+      "docsLabel": "xmpp",
+      "blurb": "XMPP (Jabber): Conversations, Gajim, Monal, Dino, Snikket; DMs and group chat rooms.",
+      "aliases": [
+        "jabber"
+      ],
+      "systemImage": "bubble.left.and.bubble.right",
+      "configuredState": {
+        "env": {
+          "allOf": [
+            "XMPP_JID",
+            "XMPP_PASSWORD"
+          ]
+        }
+      },
+      "setup": {
+        "fields": [
+          {
+            "key": "jid",
+            "kind": "string",
+            "cli": {
+              "flags": "--jid <jid>",
+              "description": "Bot XMPP address (bot@example.org)"
+            }
+          },
+          {
+            "key": "password",
+            "kind": "string",
+            "sensitive": true,
+            "cli": {
+              "flags": "--password <password>",
+              "description": "Bot account password"
+            }
+          },
+          {
+            "key": "service",
+            "kind": "string",
+            "cli": {
+              "flags": "--service <uri>",
+              "description": "Server URI: xmpp://host:5222 or xmpps://host:5223 (optional)"
+            }
+          },
+          {
+            "key": "rooms",
+            "kind": "string-list",
+            "cli": {
+              "flags": "--rooms <rooms>",
+              "description": "Rooms to join (team@conference.example.org)"
+            }
+          },
+          {
+            "key": "nick",
+            "kind": "string",
+            "cli": {
+              "flags": "--nick <nick>",
+              "description": "Nickname in rooms"
+            }
+          },
+          {
+            "key": "useEnv",
+            "kind": "boolean",
+            "cli": {
+              "flags": "--use-env",
+              "description": "Use XMPP_JID and XMPP_PASSWORD from the environment"
+            },
+            "envVars": [
+              "XMPP_JID",
+              "XMPP_PASSWORD"
+            ]
+          }
+        ]
+      }
+    },
+    "compat": {
+      "pluginApi": ">=2026.11.9",
+      "minGatewayVersion": "2026.11.9"
+    },
+    "build": {
+      "openclawVersion": "2026.11.9",
+      "pluginSdkVersion": "2026.11.9"
+    }
+  }
+}

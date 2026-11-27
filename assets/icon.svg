@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="openclaw-xmpp icon">
+  <defs>
+    <linearGradient id="bg" x1="16" y1="16" x2="496" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#312E81"/>
+      <stop offset="1" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5EEAD4"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
+  <!-- back bubble -->
+  <path d="M96 112h208a40 40 0 0 1 40 40v104a40 40 0 0 1-40 40H176l-56 44v-44h-24a40 40 0 0 1-40-40V152a40 40 0 0 1 40-40z" fill="#818CF8"/>
+  <!-- front bubble -->
+  <path d="M208 208h208a40 40 0 0 1 40 40v104a40 40 0 0 1-40 40h-24v44l-56-44H208a40 40 0 0 1-40-40V248a40 40 0 0 1 40-40z" fill="url(#front)" stroke="#1E1B4B" stroke-width="14" paint-order="stroke"/>
+  <circle cx="252" cy="300" r="20" fill="#1E1B4B"/>
+  <circle cx="312" cy="300" r="20" fill="#1E1B4B"/>
+  <circle cx="372" cy="300" r="20" fill="#1E1B4B"/>
+</svg>
