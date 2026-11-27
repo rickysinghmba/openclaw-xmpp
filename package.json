@@ -1,5 +1,5 @@
 {
-  "name": "openclaw-xmpp",
+  "name": "@rickysinghmba/openclaw-xmpp",
   "version": "0.1.0",
   "description": "XMPP (Jabber) channel for OpenClaw: chat with your agent from Conversations, Gajim, Monal, Dino or Snikket, in direct messages and group chat rooms.",
   "type": "module",
@@ -150,5 +150,8 @@
       "openclawVersion": "2026.11.9",
       "pluginSdkVersion": "2026.11.9"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

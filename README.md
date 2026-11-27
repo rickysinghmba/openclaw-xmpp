@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icon.svg" width="128" height="128" alt=""></p>
 
-# openclaw-xmpp
+# @rickysinghmba/openclaw-xmpp
 
 An [XMPP](https://xmpp.org) (Jabber) channel for [OpenClaw](https://openclaw.ai). Chat with your
 agent from any XMPP client, such as Conversations, Monal, Gajim, Dino, Cheogram or Snikket, in direct
@@ -29,7 +29,7 @@ list has to go through a company.
 ## Install
 
 ```bash
-openclaw plugins install openclaw-xmpp
+openclaw plugins install clawhub:@rickysinghmba/openclaw-xmpp
 ```
 
 ## Set up
@@ -141,6 +141,12 @@ Settings go under `channels.xmpp`. Use `channels.xmpp.accounts.<name>` for sever
 - **Rooms are quiet by default.** The bot joins without history and ignores its own messages, room
   history and system messages. It also ignores private messages sent through a room, because the
   real sender is unknown there.
+
+## Other XMPP plugins
+
+[openclaw-xmpp](https://github.com/soilDNRA/openclaw-xmpp) (GPL-3.0, beta) covers direct
+messages and adds OMEMO encryption and file uploads, but not group chat rooms. Both plugins
+register the `xmpp` channel, so install one or the other.
 
 ## Limits
 
