@@ -1,10 +1,4 @@
-<p align="center"><img src="assets/icon.svg" width="128" height="128" alt=""></p>
-
 # @rickysinghmba/openclaw-xmpp
-
-[![CI](https://github.com/rickysinghmba/openclaw-xmpp/actions/workflows/ci.yml/badge.svg)](https://github.com/rickysinghmba/openclaw-xmpp/actions/workflows/ci.yml)
-[![ClawHub](https://img.shields.io/badge/ClawHub-plugin-22D3EE)](https://clawhub.ai/plugins/@rickysinghmba/openclaw-xmpp)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 An [XMPP](https://xmpp.org) (Jabber) channel for [OpenClaw](https://openclaw.ai). Chat with your
 agent from any XMPP client, such as Conversations, Monal, Gajim, Dino, Cheogram or Snikket, in direct
@@ -13,6 +7,8 @@ Prosody.
 
 XMPP is an open standard and you can run your own server, so neither your chats nor your contact
 list has to go through a company.
+
+[![CI](https://github.com/rickysinghmba/openclaw-xmpp/actions/workflows/ci.yml/badge.svg)](https://github.com/rickysinghmba/openclaw-xmpp/actions/workflows/ci.yml) [![ClawHub](https://img.shields.io/badge/ClawHub-plugin-22D3EE)](https://clawhub.ai/rickysinghmba/plugins/openclaw-xmpp) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 > **Status: 0.1, early.** Tested end to end on macOS with OpenClaw 2026.11.9 and a Prosody 13.0.8
 > server:
