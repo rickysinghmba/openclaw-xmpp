@@ -166,6 +166,13 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
   const joinedRooms = new Set<string>();
   // room/nick (lowercased room part) -> occupant's real bare JID, from room presence.
   const occupantJids = new Map<string, string>();
+  const forgetRoomOccupants = (room: string) => {
+    for (const key of occupantJids.keys()) {
+      if (key.startsWith(`${room}/`)) {
+        occupantJids.delete(key);
+      }
+    }
+  };
   const occupantKey = (from: string) => {
     const slash = from.indexOf("/");
     return slash === -1 ? from.toLowerCase() : `${from.slice(0, slash).toLowerCase()}${from.slice(slash)}`;
@@ -187,7 +194,9 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
       const from = String(stanza.attrs.from ?? "");
       const room = roomOf(from);
       const mucUser = stanza.getChild("x", NS.mucUser);
-      if (mucUser) {
+      // Only trust occupant data (including real JIDs) from rooms we are in or
+      // joining. Anyone can send us a presence stanza that claims muc#user data.
+      if (mucUser && (joinedRooms.has(room) || pendingJoins.has(room))) {
         const realJid = String(mucUser.getChild("item")?.attrs.jid ?? "").split("/", 1)[0]?.toLowerCase();
         if (stanza.attrs.type === "unavailable") {
           occupantJids.delete(occupantKey(from));
@@ -201,6 +210,7 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
           const status = stanza.getChild("x", NS.mucUser)?.getChildren("status") ?? [];
           if (status.some((child) => child.attrs.code === "110")) {
             joinedRooms.delete(room);
+            forgetRoomOccupants(room);
           }
         }
         return;
@@ -244,8 +254,14 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
     if (!stanza.getChildText("body")) {
       return;
     }
-    const occupantJid =
-      type === "groupchat" ? occupantJids.get(occupantKey(String(stanza.attrs.from ?? ""))) : undefined;
+    const from = String(stanza.attrs.from ?? "");
+    // Room traffic is accepted only from rooms the bot has joined: a groupchat
+    // stanza from any other address (for example a user pretending to be a
+    // room) is dropped, and so is a private message routed through a room.
+    if (joinedRooms.has(roomOf(from)) ? type !== "groupchat" : type === "groupchat") {
+      return;
+    }
+    const occupantJid = type === "groupchat" ? occupantJids.get(occupantKey(from)) : undefined;
     void Promise.resolve(
       options.onMessage({ stanzaXml: stanza.toString(), connectedJid: boundJid, ...(occupantJid ? { occupantJid } : {}) }),
     ).catch(

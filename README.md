@@ -138,6 +138,8 @@ Settings go under `channels.xmpp`. Use `channels.xmpp.accounts.<name>` for sever
   one second and going up to 30. XMPP pings every minute detect dead connections.
 - **Plain text.** Replies are sent as plain text. Links to attachments sent to the bot (XEP-0066) are
   passed to the agent. Attachments from the agent are sent as links.
+- **Room traffic only from joined rooms.** Room messages and members' real addresses are accepted
+  only from rooms the bot has joined, so nobody can pose as a room or as an allowlisted member.
 - **Rooms are quiet by default.** The bot joins without history and ignores its own messages, room
   history and system messages. It also ignores private messages sent through a room, because the
   real sender is unknown there.
@@ -154,6 +156,8 @@ register the `xmpp` channel, so install one or the other.
   but the servers can read them. Use a server you trust.
 - No file uploads (XEP-0363) yet. The agent's attachments are sent as links.
 - No message corrections, reactions or read markers yet.
+- Per-sender tool limits in rooms (`toolsBySender`) aren't supported yet. Config that sets them is
+  rejected rather than silently ignored. Per-room `tools` limits work.
 - Stream Management (XEP-0198) is turned off. The XMPP library's counter disagrees with Prosody 13,
   so the bot relies on pings and reconnecting instead.
 

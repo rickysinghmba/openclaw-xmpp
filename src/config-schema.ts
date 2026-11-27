@@ -55,6 +55,8 @@ const xmppChannelConfigUiHints = {
   ...createChannelConfigUiHints({ channelLabel: "XMPP", configWrites: true }),
 } satisfies Record<string, ChannelConfigUiHint>;
 
+const XmppRoomEntrySchema = ChannelGroupEntrySchema.omit({ toolsBySender: true }).strict();
+
 const XmppHealthMonitorSchema = z
   .object({
     enabled: z.boolean().optional(),
@@ -81,7 +83,9 @@ const XmppAccountSchemaBase = z
     allowFrom: z.array(z.union([z.string(), z.number()])).optional(),
     groupPolicy: GroupPolicySchema.optional().default("allowlist"),
     groupAllowFrom: z.array(z.union([z.string(), z.number()])).optional(),
-    groups: z.record(z.string(), ChannelGroupEntrySchema.optional()).optional(),
+    // toolsBySender is not enforced by this plugin yet, so it is rejected rather
+    // than accepted and silently ignored.
+    groups: z.record(z.string(), XmppRoomEntrySchema.optional()).optional(),
     rooms: z.array(z.string()).optional(),
     defaultTo: z.string().optional(),
     markdown: MarkdownConfigSchema,

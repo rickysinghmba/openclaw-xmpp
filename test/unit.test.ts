@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chooseSaslMechanism } from "../dist/client.js";
+import { XmppChannelConfigSchema } from "../dist/config-schema.js";
 import { buildNickMentionRegex } from "../dist/mention.js";
 import { isLoopbackAddress, validateService } from "../dist/net-utils.js";
 import {
@@ -178,4 +179,15 @@ test("server stanza ids become durable event ids", () => {
   const spoofed = `<message from="alice@example.org/p" type="chat"><body>hi</body><stanza-id xmlns="urn:xmpp:sid:0" by="alice@example.org" id="x"/></message>`;
   assert.equal(resolveXmppEventId(spoofed, BOT, () => "local"), "local");
   assert.equal(resolveXmppEventId("<broken", BOT, () => "local"), "local");
+});
+
+test("room config rejects toolsBySender, which this plugin does not enforce", () => {
+  const runtime = (XmppChannelConfigSchema as unknown as { runtime: { safeParse(v: unknown): { success: boolean } } }).runtime;
+  const base = { jid: "bot@example.org", groups: { "team@conference.example.org": { requireMention: true, tools: { allow: ["read"] } } } };
+  assert.equal(runtime.safeParse(base).success, true);
+  const withSender = {
+    jid: "bot@example.org",
+    groups: { "team@conference.example.org": { toolsBySender: { "alice@example.org": { allow: ["exec"] } } } },
+  };
+  assert.equal(runtime.safeParse(withSender).success, false);
 });

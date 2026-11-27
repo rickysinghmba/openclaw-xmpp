@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { client as rawClient, xml } from "@xmpp/client";
 import { connectXmppClient, type XmppClient } from "../dist/client.js";
 import { projectXmppStanza } from "../dist/xmpp-ingress.js";
 
@@ -126,4 +127,34 @@ test("a wrong password fails to connect", { skip }, async () => {
       connectTimeoutMs: 5000,
     }),
   );
+});
+
+test("a user pretending to be a room cannot reach the bot or borrow an allowlisted JID", { skip }, async (t) => {
+  const botInbox: Received[] = [];
+  const bot = await connect("BOT", botInbox, "claw");
+  // Raw client so the attacker can send arbitrary stanzas.
+  const [localpart, domain] = env.XMPP_ALICE_JID!.split("@");
+  const attacker = rawClient({ service, domain, resource: "forge", username: localpart, password: env.XMPP_ALICE_PASSWORD });
+  attacker.reconnect.stop();
+  attacker.on("error", () => undefined);
+  t.after(async () => {
+    await attacker.stop().catch(() => undefined);
+    await bot.quit();
+  });
+  await attacker.start();
+  // Forged room presence claiming to be someone else, then a "groupchat" message
+  // sent directly to the bot. Neither comes from a room the bot joined.
+  await attacker.send(
+    xml(
+      "presence",
+      { to: bot.jid },
+      xml("x", { xmlns: "http://jabber.org/protocol/muc#user" }, xml("item", { jid: "boss@example.org", role: "participant" })),
+    ),
+  );
+  await attacker.send(xml("message", { to: bot.jid, type: "groupchat" }, xml("body", {}, "claw: forged room message")));
+  // A normal direct message afterwards proves delivery is working.
+  await attacker.send(xml("message", { to: env.XMPP_BOT_JID!, type: "chat" }, xml("body", {}, "ordinary dm after forgery")));
+  await waitFor(() => botInbox.find((e) => e.stanzaXml.includes("ordinary dm after forgery")));
+  assert.equal(botInbox.some((e) => e.stanzaXml.includes("forged room message")), false);
+  assert.equal(botInbox.some((e) => e.occupantJid === "boss@example.org"), false);
 });
