@@ -23,6 +23,17 @@ list has to go through a company.
 > Not tested yet: other servers (ejabberd, Openfire, Snikket hosting), Linux, federation between
 > servers, and files sent by real phone clients. Please report what you find.
 
+## No server yet?
+
+The [`xmpp-server`](https://clawhub.ai/rickysinghmba/skills/xmpp-server) skill walks your agent
+through setting up a private Prosody server: chat, group rooms, file upload, a certificate and the
+accounts. Its steps run on Ubuntu in this project's CI, followed by this plugin's tests against the
+server they produce.
+
+```bash
+openclaw skills install xmpp-server
+```
+
 ## Requirements
 
 - OpenClaw 2026.11.9 or later

@@ -6,7 +6,8 @@ matters to you or is missing.
 ## Now: trust
 
 - Keep the ClawHub security scan clean and fix anything it reports.
-- Run the tests in CI on every change, including the live tests against a Prosody container.
+- Done: the live tests run in CI on every change, against a Prosody server set up by the
+  `xmpp-server` skill.
 - Add `SECURITY.md` and `CHANGELOG.md`.
 
 ## Next: 0.2

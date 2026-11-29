@@ -2,6 +2,11 @@
 
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- New `xmpp-server` skill (`skills/xmpp-server`): sets up a private Prosody server for this
+  channel. CI now follows the skill's steps on Ubuntu and runs the live tests against the result.
+
 ## 0.2.0 - 2026-11-29
 
 ### Added

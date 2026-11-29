@@ -19,7 +19,8 @@ if ! [[ "$domain" =~ ^[A-Za-z0-9.-]+$ && "$host" =~ ^[A-Za-z0-9.:-]+$ && "$https
 fi
 
 if command -v prosodyctl >/dev/null 2>&1; then
-  version="$(prosodyctl about 2>/dev/null | grep -m1 -i '^Prosody' || true)"
+  # Without root, prosodyctl may not be able to read its config; then no version is shown.
+  version="$(prosodyctl about 2>/dev/null | grep -m1 -E '^Prosody [0-9]' || true)"
   line "ok" "prosody installed${version:+ ($version)}"
 else
   line "missing" "prosody is not installed (prosodyctl not found)"
