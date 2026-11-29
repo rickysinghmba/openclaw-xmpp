@@ -28,3 +28,60 @@ jobs:
           ln -s "$RUNNER_TEMP/openclaw-sdk/node_modules/openclaw" node_modules/openclaw
       # npm test builds first, then runs the unit tests. Live-server tests are skipped here.
       - run: npm test
+
+  # Follows the xmpp-server skill's steps on a fresh Ubuntu machine, then runs the
+  # plugin's live tests against the server those steps produce.
+  skill-xmpp-server:
+    runs-on: ubuntu-24.04
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+      XMPP_DOMAIN: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Skill step 3: install Prosody and write its config"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y prosody
+          bash skills/xmpp-server/scripts/render-config.sh "$XMPP_DOMAIN" | sudo tee /etc/prosody/conf.d/openclaw.cfg.lua
+          prosodyctl about | head -5
+      - name: "Skill step 4: private CA and server certificate"
+        run: |
+          bash skills/xmpp-server/scripts/make-private-ca.sh "$XMPP_DOMAIN" "$RUNNER_TEMP/xmpp-ca"
+          sudo install -m 644 "$RUNNER_TEMP/xmpp-ca/$XMPP_DOMAIN.crt" "/etc/prosody/certs/$XMPP_DOMAIN.crt"
+          sudo install -m 640 -g prosody "$RUNNER_TEMP/xmpp-ca/$XMPP_DOMAIN.key" "/etc/prosody/certs/$XMPP_DOMAIN.key"
+          sudo systemctl restart prosody
+          sleep 3
+          sudo prosodyctl check config
+      - name: "Skill step 5: accounts"
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/secrets"
+          for user in openclaw alice; do
+            openssl rand -hex 16 > "$RUNNER_TEMP/secrets/$user"
+            sudo prosodyctl register "$user" "$XMPP_DOMAIN" "$(cat "$RUNNER_TEMP/secrets/$user")"
+          done
+          {
+            echo "XMPP_BOT_JID=openclaw@$XMPP_DOMAIN"
+            echo "XMPP_BOT_PASSWORD=$(cat "$RUNNER_TEMP/secrets/openclaw")"
+            echo "XMPP_ALICE_JID=alice@$XMPP_DOMAIN"
+            echo "XMPP_ALICE_PASSWORD=$(cat "$RUNNER_TEMP/secrets/alice")"
+          } > "$RUNNER_TEMP/xmpp-test.env"
+      - name: "Skill step 1: the check script passes"
+        run: XMPP_CA_FILE="$RUNNER_TEMP/xmpp-ca/ca.crt" bash skills/xmpp-server/scripts/check.sh "$XMPP_DOMAIN" 127.0.0.1
+      - name: Server log on failure
+        if: failure()
+        run: sudo tail -40 /var/log/prosody/prosody.log /var/log/prosody/prosody.err || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - name: Install OpenClaw SDK 2026.11.9
+        run: |
+          npm install --prefix "$RUNNER_TEMP/openclaw-sdk" --ignore-scripts --no-audit --no-fund openclaw@2026.11.9
+          ln -s "$RUNNER_TEMP/openclaw-sdk/node_modules/openclaw" node_modules/openclaw
+      - name: Plugin tests against the server the skill set up
+        run: XMPP_TEST_ENV="$RUNNER_TEMP/xmpp-test.env" NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/xmpp-ca/ca.crt" npm test
+      - name: Server log after tests
+        if: failure()
+        run: sudo tail -60 /var/log/prosody/prosody.log /var/log/prosody/prosody.err || true
