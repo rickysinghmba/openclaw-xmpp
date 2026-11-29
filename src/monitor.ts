@@ -1,6 +1,7 @@
 import {
   logInboundDrop,
   createChannelInboundEnvelopeBuilderAsync,
+  toInboundMediaFacts,
 } from "openclaw/plugin-sdk/channel-inbound";
 import { channelIngressRoutes } from "openclaw/plugin-sdk/channel-ingress-runtime";
 import {
@@ -10,10 +11,8 @@ import {
 import { createChannelPairingController } from "openclaw/plugin-sdk/channel-pairing";
 import { resolveLoggerBackedRuntime } from "openclaw/plugin-sdk/extension-shared";
 import { channelReadyPatch } from "openclaw/plugin-sdk/gateway-runtime";
-import {
-  deliverFormattedTextWithAttachments,
-  type OutboundReplyPayload,
-} from "openclaw/plugin-sdk/reply-payload";
+import { getAgentScopedMediaLocalRoots } from "openclaw/plugin-sdk/media-local-roots";
+import { deliverTextOrMediaReply, type OutboundReplyPayload } from "openclaw/plugin-sdk/reply-payload";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import type { RuntimeEnv } from "openclaw/plugin-sdk/runtime";
 import {
@@ -25,6 +24,13 @@ import {
 import type { ChannelAccountSnapshot } from "openclaw/plugin-sdk/status-helpers";
 import { normalizeOptionalString, normalizeStringEntries } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { resolveXmppAccount } from "./accounts.js";
+import {
+  fileNameFromUrl,
+  mediaSsrfPolicy,
+  resolveXmppMediaSettings,
+  selectAttachmentUrls,
+  stripAttachmentUrls,
+} from "./media.js";
 import { buildNickMentionRegex } from "./mention.js";
 import { connectXmppClient, type XmppClient } from "./client.js";
 import { createXmppIngressSubject, xmppIngressIdentity } from "./ingress-identity.js";
@@ -35,6 +41,7 @@ import { resolveXmppRoomMatch, resolveXmppRoomRequireMention } from "./policy.js
 import { createXmppReconnectBackoff } from "./reconnect-backoff.js";
 import { getXmppRuntime } from "./runtime.js";
 import type { CoreConfig, XmppInboundMessage } from "./types.js";
+import { isShareableLink, sendXmppFile } from "./upload.js";
 import {
   createXmppIngressMonitor,
   type XmppIngressLifecycle,
@@ -110,11 +117,47 @@ export async function monitorXmppProvider(opts: XmppMonitorOptions): Promise<{ s
       if (!replyAddress) {
         return { kind: "completed" };
       }
+      let replyAgentId: string | undefined;
+      const sendFileOnLiveClient = async (mediaUrl: string) => {
+        const replyClient = client;
+        if (!replyClient || !replyClient.isReady() || stopped || abortSignal.aborted) {
+          throw new Error("XMPP transport disconnected before reply send.");
+        }
+        if (message.isGroup) {
+          await replyClient.joinRoom(replyAddress);
+        }
+        await sendXmppFile({
+          client: replyClient,
+          to: replyAddress,
+          type: message.isGroup ? "groupchat" : "chat",
+          mediaUrl,
+          settings: resolveXmppMediaSettings(account.config),
+          localRoots: getAgentScopedMediaLocalRoots(cfg, replyAgentId),
+          abortSignal,
+        });
+        opts.statusSink?.({ lastOutboundAt: Date.now() });
+        core.channel.activity.record({ channel: CHANNEL_ID, accountId: account.accountId, direction: "outbound" });
+      };
       const deliverReply = async (payload: OutboundReplyPayload) => {
-        await deliverFormattedTextWithAttachments({
-          payload: { ...payload, text: sanitizeXmppAssistantText(payload.text ?? "") },
-          send: async ({ text }) => {
-            await sendOnLiveClient(message, replyAddress, text);
+        const text = sanitizeXmppAssistantText(payload.text ?? "");
+        await deliverTextOrMediaReply({
+          payload: { ...payload, text },
+          text,
+          sendText: async (chunk) => {
+            await sendOnLiveClient(message, replyAddress, chunk);
+          },
+          sendMedia: async ({ mediaUrl, caption }) => {
+            if (caption?.trim()) {
+              await sendOnLiveClient(message, replyAddress, caption);
+            }
+            await sendFileOnLiveClient(mediaUrl);
+          },
+          onMediaError: async ({ error, mediaUrl }) => {
+            runtime.error?.(`xmpp: could not send a file: ${error instanceof Error ? error.message : String(error)}`);
+            // A link can still be shared as text; a local file cannot.
+            if (isShareableLink(mediaUrl)) {
+              await sendOnLiveClient(message, replyAddress, `Attachment: ${mediaUrl}`);
+            }
           },
         });
       };
@@ -176,6 +219,7 @@ export async function monitorXmppProvider(opts: XmppMonitorOptions): Promise<{ s
         accountId: account.accountId,
         peer: { kind: message.isGroup ? "group" : "direct", id: peerId },
       });
+      replyAgentId = route.agentId;
       const access = await core.channel.inbound.ingress
         .createResolver({
           channelId: CHANNEL_ID,
@@ -282,13 +326,69 @@ export async function monitorXmppProvider(opts: XmppMonitorOptions): Promise<{ s
         .sendChatState(replyAddress, message.isGroup ? "groupchat" : "chat", "composing")
         .catch(() => undefined);
 
+      // Files are fetched only here, after the sender has passed every access check.
+      const mediaSettings = resolveXmppMediaSettings(account.config);
+      const attachmentUrls = mediaSettings.enabled ? selectAttachmentUrls(message.attachmentUrls ?? []) : [];
+      const downloads: Array<{ url: string; path: string; contentType?: string; fileName?: string }> = [];
+      for (const url of attachmentUrls) {
+        if (turnAdoptionLifecycle?.abortSignal.aborted || abortSignal.aborted) {
+          break;
+        }
+        const fileNameHint = fileNameFromUrl(url);
+        try {
+          const ssrfPolicy = mediaSsrfPolicy(mediaSettings);
+          const saved = await core.channel.media.saveRemoteMedia({
+            url,
+            subdir: "inbound",
+            maxBytes: mediaSettings.maxBytes,
+            requireHttps: true,
+            maxRedirects: 3,
+            timeoutMs: 120_000,
+            requestInit: { signal: abortSignal },
+            ...(fileNameHint ? { filePathHint: fileNameHint } : {}),
+            ...(ssrfPolicy ? { ssrfPolicy } : {}),
+          });
+          const fileName = saved.fileName ?? fileNameHint;
+          downloads.push({
+            url,
+            path: saved.path,
+            ...(saved.contentType ? { contentType: saved.contentType } : {}),
+            ...(fileName ? { fileName } : {}),
+          });
+        } catch (err) {
+          // The link stays in the text. Only the host is logged: upload links can carry access tokens.
+          const code = (err as { code?: unknown } | null)?.code;
+          runtime.log?.(
+            `xmpp: attachment from ${senderDisplay} was not downloaded (host ${new URL(url).hostname}, ${
+              typeof code === "string" ? code : "error"
+            })`,
+          );
+        }
+      }
+      const agentBody =
+        downloads.length > 0
+          ? stripAttachmentUrls(
+              rawBody,
+              downloads.map((download) => download.url),
+            )
+          : rawBody;
+      const media = toInboundMediaFacts(
+        downloads.map((download) => ({
+          path: download.path,
+          url: download.url,
+          contentType: download.contentType,
+          fileName: download.fileName,
+          messageId: message.messageId,
+        })),
+      );
+
       const fromLabel = message.isGroup ? (message.roomJid ?? peerId) : senderDisplay;
       const buildEnvelope = await createChannelInboundEnvelopeBuilderAsync({ cfg, route });
       const body = buildEnvelope({
         channel: "XMPP",
         from: message.isGroup ? `${message.senderName} in ${fromLabel}` : fromLabel,
         timestamp: message.timestamp,
-        body: rawBody,
+        body: agentBody,
       });
 
       const groupSystemPrompt = normalizeOptionalString(roomMatch.groupConfig?.systemPrompt);
@@ -314,7 +414,8 @@ export async function monitorXmppProvider(opts: XmppMonitorOptions): Promise<{ s
           routeSessionKey: route.sessionKey,
         },
         reply: { to: replyTarget, originatingTo: replyTarget },
-        message: { body, bodyForAgent: rawBody, rawBody, commandBody: rawBody },
+        message: { body, bodyForAgent: agentBody, rawBody: agentBody, commandBody: agentBody },
+        ...(media.length > 0 ? { media } : {}),
         access: {
           commands: { authorized: commandAuthorized },
           mentions: { canDetectMention: message.isGroup, wasMentioned },

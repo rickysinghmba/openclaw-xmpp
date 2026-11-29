@@ -62,6 +62,18 @@ function bodyText(stanza: Element): string {
   return text;
 }
 
+/** Links attached as files (XEP-0066 out-of-band data), in stanza order. */
+function attachmentUrls(stanza: Element): string[] {
+  const urls: string[] = [];
+  for (const oob of stanza.getChildren("x", NS.oob)) {
+    const url = oob.getChildText("url")?.trim();
+    if (url && !urls.includes(url)) {
+      urls.push(url);
+    }
+  }
+  return urls;
+}
+
 function serverStanzaId(stanza: Element, by: string): string | undefined {
   for (const child of stanza.getChildren("stanza-id", NS.stanzaId)) {
     if (toBareJid(String(child.attrs.by ?? "")) === by || String(child.attrs.by ?? "").toLowerCase() === by) {
@@ -101,6 +113,8 @@ export function projectXmppStanza(params: {
   if (!text.trim()) {
     return { kind: "ignore", reason: "empty body" };
   }
+  const attachments = attachmentUrls(stanza);
+  const attachmentFields = attachments.length > 0 ? { attachmentUrls: attachments } : {};
 
   if (type === "groupchat") {
     // Room messages come from room@service/nick. The bare room JID may contain a
@@ -132,6 +146,7 @@ export function projectXmppStanza(params: {
         text,
         isGroup: true,
         stanzaId: serverStanzaId(stanza, room) ?? (String(stanza.attrs.id ?? "") || undefined),
+        ...attachmentFields,
       },
     };
   }
@@ -160,6 +175,7 @@ export function projectXmppStanza(params: {
       text,
       isGroup: false,
       stanzaId: String(stanza.attrs.id ?? "") || undefined,
+      ...attachmentFields,
     },
   };
 }

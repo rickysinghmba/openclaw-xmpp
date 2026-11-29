@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chooseSaslMechanism } from "../dist/client.js";
 import { XmppChannelConfigSchema } from "../dist/config-schema.js";
+import {
+  fileNameFromUrl,
+  mediaSsrfPolicy,
+  parseAttachmentUrl,
+  resolveXmppMediaSettings,
+  sanitizeUploadFileName,
+  selectAttachmentUrls,
+  stripAttachmentUrls,
+} from "../dist/media.js";
 import { buildNickMentionRegex } from "../dist/mention.js";
 import { isLoopbackAddress, validateService } from "../dist/net-utils.js";
 import {
@@ -190,4 +199,97 @@ test("room config rejects toolsBySender, which this plugin does not enforce", ()
     groups: { "team@conference.example.org": { toolsBySender: { "alice@example.org": { allow: ["exec"] } } } },
   };
   assert.equal(runtime.safeParse(withSender).success, false);
+});
+
+test("attached files are listed separately from the text", () => {
+  const withFile = projectXmppStanza({
+    stanzaXml:
+      '<message from="alice@example.org/phone" type="chat" id="m1"><body>https://upload.example.org/a/voice.ogg</body>' +
+      '<x xmlns="jabber:x:oob"><url>https://upload.example.org/a/voice.ogg</url></x></message>',
+    connectedJid: "bot@example.org/openclaw",
+    connectedNick: "claw",
+  });
+  assert.equal(withFile.kind, "message");
+  if (withFile.kind === "message") {
+    assert.deepEqual(withFile.message.attachmentUrls, ["https://upload.example.org/a/voice.ogg"]);
+    assert.equal(withFile.message.text, "https://upload.example.org/a/voice.ogg");
+  }
+  const plain = projectXmppStanza({
+    stanzaXml: '<message from="alice@example.org/phone" type="chat"><body>see https://example.org/page</body></message>',
+    connectedJid: "bot@example.org/openclaw",
+    connectedNick: "claw",
+  });
+  // A link typed into the text is not an attachment and is never fetched.
+  assert.equal(plain.kind === "message" ? plain.message.attachmentUrls : "x", undefined);
+});
+
+test("only https links without credentials are treated as attachments", () => {
+  assert.ok(parseAttachmentUrl("https://upload.example.org/a/b.ogg"));
+  for (const bad of [
+    "http://upload.example.org/a.ogg",
+    "aesgcm://upload.example.org/a.ogg#key",
+    "file:///etc/passwd",
+    "https://user:pass@upload.example.org/a.ogg",
+    "https://upload.example.org/a b.ogg",
+    "javascript:alert(1)",
+    "not a link",
+    "",
+    `https://upload.example.org/${"a".repeat(3000)}`,
+  ]) {
+    assert.equal(parseAttachmentUrl(bad), undefined, bad);
+  }
+  assert.deepEqual(
+    selectAttachmentUrls([
+      "https://a.example/1",
+      "http://a.example/2",
+      "https://a.example/1",
+      "https://a.example/3",
+      "https://a.example/4",
+      "https://a.example/5",
+      "https://a.example/6",
+    ]),
+    ["https://a.example/1", "https://a.example/3", "https://a.example/4", "https://a.example/5"],
+  );
+});
+
+test("downloaded links are removed from the text the agent sees", () => {
+  const url = "https://upload.example.org/a/voice.ogg";
+  assert.equal(stripAttachmentUrls(url, [url]), "");
+  assert.equal(stripAttachmentUrls(`listen to this\n${url}`, [url]), "listen to this");
+  assert.equal(stripAttachmentUrls(`keep https://example.org/page\n${url}`, [url]), "keep https://example.org/page");
+});
+
+test("media settings have safe defaults and limits", () => {
+  assert.deepEqual(resolveXmppMediaSettings(undefined), { enabled: true, maxBytes: 20 * 1024 * 1024, privateHosts: [] });
+  assert.equal(resolveXmppMediaSettings({ media: { enabled: false } }).enabled, false);
+  assert.equal(resolveXmppMediaSettings({ media: { maxBytes: 10 ** 12 } }).maxBytes, 100 * 1024 * 1024);
+  assert.deepEqual(
+    resolveXmppMediaSettings({ media: { privateHosts: ["Upload.Home.LAN", " localhost ", "bad host", "a/b", ""] } })
+      .privateHosts,
+    ["upload.home.lan", "localhost"],
+  );
+  assert.equal(mediaSsrfPolicy(resolveXmppMediaSettings(undefined)), undefined);
+  assert.deepEqual(mediaSsrfPolicy(resolveXmppMediaSettings({ media: { privateHosts: ["localhost"] } })), {
+    allowedHostnames: ["localhost"],
+  });
+});
+
+test("file names from links and for uploads are made safe", () => {
+  assert.equal(fileNameFromUrl("https://upload.example.org/abc/voice%20note.ogg?token=x"), "voice note.ogg");
+  assert.equal(fileNameFromUrl("https://upload.example.org/abc/..%2F..%2Fetc%2Fpasswd"), ".._.._etc_passwd");
+  assert.equal(fileNameFromUrl("https://upload.example.org/"), undefined);
+  assert.equal(sanitizeUploadFileName("../../secret\n.txt", "file"), "_.._secret_.txt");
+  assert.equal(sanitizeUploadFileName("", "file.ogg"), "file.ogg");
+  assert.equal(sanitizeUploadFileName('a:b*c?"<>|.png', "file"), "a_b_c_____.png");
+});
+
+test("the config accepts media settings and rejects unknown ones", () => {
+  const schema = (XmppChannelConfigSchema as unknown as { runtime: { safeParse(v: unknown): { success: boolean } } })
+    .runtime;
+  assert.equal(
+    schema.safeParse({ jid: "bot@example.org", media: { enabled: true, maxBytes: 1000, privateHosts: ["localhost"] } })
+      .success,
+    true,
+  );
+  assert.equal(schema.safeParse({ jid: "bot@example.org", media: { allowEverything: true } }).success, false);
 });

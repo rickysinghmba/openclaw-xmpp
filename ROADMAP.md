@@ -11,15 +11,13 @@ matters to you or is missing.
 
 ## Next: 0.2
 
-- File uploads (XEP-0363), so the agent can send images and documents instead of links.
-- Receiving files: download attachments so the agent can read them.
 - Per-sender tool limits in rooms (`toolsBySender`). Config that sets them is rejected today.
 - Test against ejabberd and Snikket, and on Linux.
 
 ## Later
 
-- Voice notes: transcribe voice messages locally with
-  [openclaw-whisper-server](https://github.com/rickysinghmba/openclaw-whisper-server).
+- Voice messages in rooms that require a mention.
+- Files encrypted with OMEMO.
 - Message corrections and reactions.
 - Stream Management (XEP-0198), once the counter mismatch with Prosody 13 is understood.
 - End-to-end encryption (OMEMO). This comes last on purpose: a mistake in encryption does more

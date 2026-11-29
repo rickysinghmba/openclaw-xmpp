@@ -52,6 +52,22 @@ const xmppChannelConfigUiHints = {
     label: "XMPP Room Nickname",
     help: "Nickname the bot uses in rooms (default: the JID's local part). Mentions of this nickname wake the bot.",
   },
+  media: {
+    label: "XMPP Files and Voice Messages",
+    help: "Receiving and sending files, including voice messages. On by default.",
+  },
+  "media.enabled": {
+    label: "Receive and Send Files",
+    help: "Download files people send and upload files the agent sends. Turn off to keep attachments as plain links.",
+  },
+  "media.maxBytes": {
+    label: "Largest File (bytes)",
+    help: "Largest file to download or upload. Default 20 MB, at most 100 MB.",
+  },
+  "media.privateHosts": {
+    label: "Private File Servers",
+    help: "Host names of file servers on your own network or this machine, for example upload.home.lan. Files on private addresses are refused unless the host is listed here.",
+  },
   ...createChannelConfigUiHints({ channelLabel: "XMPP", configWrites: true }),
 } satisfies Record<string, ChannelConfigUiHint>;
 
@@ -60,6 +76,15 @@ const XmppRoomEntrySchema = ChannelGroupEntrySchema.omit({ toolsBySender: true }
 const XmppHealthMonitorSchema = z
   .object({
     enabled: z.boolean().optional(),
+  })
+  .strict()
+  .optional();
+
+const XmppMediaSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    maxBytes: z.number().int().positive().optional(),
+    privateHosts: z.array(z.string()).optional(),
   })
   .strict()
   .optional();
@@ -88,6 +113,7 @@ const XmppAccountSchemaBase = z
     groups: z.record(z.string(), XmppRoomEntrySchema.optional()).optional(),
     rooms: z.array(z.string()).optional(),
     defaultTo: z.string().optional(),
+    media: XmppMediaSchema,
     markdown: MarkdownConfigSchema,
     ...ReplyRuntimeConfigSchemaShape,
   })

@@ -14,8 +14,10 @@ import { resolveXmppAccount, type ResolvedXmppAccount } from "./accounts.js";
 import { connectXmppClient, type XmppClient } from "./client.js";
 import { getLiveXmppClient } from "./live-clients.js";
 import { formatXmppTarget, parseXmppTarget } from "./normalize.js";
+import { resolveXmppMediaSettings } from "./media.js";
 import { getOptionalXmppRuntime } from "./runtime.js";
 import type { CoreConfig } from "./types.js";
+import { sendXmppFile } from "./upload.js";
 
 type SendXmppOptions = {
   cfg: CoreConfig;
@@ -156,6 +158,65 @@ export async function sendXmppMessages(
       receipt,
       visibleReplySent: true,
     });
+  } finally {
+    if (owned) {
+      await client.quit("sent");
+    }
+  }
+}
+
+/** Uploads a file to the server and sends it to a person or room as an attachment. */
+export async function sendFileXmpp(
+  to: string,
+  mediaUrl: string,
+  opts: SendXmppOptions & { localRoots?: readonly string[]; readFile?: (filePath: string) => Promise<Buffer> },
+): Promise<SendXmppResult> {
+  const effect = captureEffectAuthority();
+  const cfg = requireRuntimeConfig(opts.cfg, "XMPP send") as CoreConfig;
+  const account = resolveXmppAccount({ cfg, accountId: opts.accountId });
+  if (!account.configured) {
+    throw new Error(`XMPP is not configured for account "${account.accountId}" (need jid in channels.xmpp).`);
+  }
+  const parsed = parseXmppTarget(to);
+  if (!parsed) {
+    throw new Error(`Invalid XMPP target: ${to}`);
+  }
+  const target = formatXmppTarget(parsed);
+  opts.abortSignal?.throwIfAborted();
+  const { client, owned } = await openClient(account, opts.abortSignal);
+  try {
+    if (parsed.kind === "group") {
+      await effect.initiate(async () => {
+        opts.abortSignal?.throwIfAborted();
+        await client.joinRoom(parsed.jid);
+      });
+    }
+    await opts.onPlatformSendDispatch?.();
+    const sent = await effect.initiate(() =>
+      sendXmppFile({
+        client,
+        to: parsed.jid,
+        type: parsed.kind === "group" ? "groupchat" : "chat",
+        mediaUrl,
+        settings: resolveXmppMediaSettings(account.config),
+        ...(opts.localRoots ? { localRoots: opts.localRoots } : {}),
+        ...(opts.readFile ? { readFile: opts.readFile } : {}),
+        ...(opts.abortSignal ? { abortSignal: opts.abortSignal } : {}),
+      }),
+    );
+    getOptionalXmppRuntime()?.channel.activity.record({
+      channel: "xmpp",
+      accountId: account.accountId,
+      direction: "outbound",
+    });
+    return {
+      messageId: sent.messageId,
+      target,
+      receipt: createMessageReceiptFromOutboundResults({
+        results: [{ channel: "xmpp", messageId: sent.messageId, conversationId: target }],
+        kind: "media",
+      }),
+    };
   } finally {
     if (owned) {
       await client.quit("sent");

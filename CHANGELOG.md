@@ -2,6 +2,26 @@
 
 Notable changes to this project. Versions follow [semantic versioning](https://semver.org).
 
+## 0.2.0 - 2026-11-29
+
+### Added
+
+- **Voice messages and files from people.** A file sent as an attachment (XEP-0066) is downloaded
+  and given to the agent. With speech-to-text set up in OpenClaw, a voice message reaches the agent
+  as a transcript.
+- **Files from the agent.** Files are uploaded to the server's upload service (XEP-0363) and sent
+  as attachments. If the server has no upload service, links are sent as text as before.
+- `media.enabled`, `media.maxBytes` and `media.privateHosts` settings.
+
+### Security
+
+- Files are fetched only after the sender has passed the access rules, only from links the client
+  marked as attachments, only over https, and within a size limit.
+- Hosts on a private network or on this machine are refused unless listed in
+  `media.privateHosts`. Downloads and uploads go through OpenClaw's guarded fetch.
+- Upload links from the server must be https, and only the three request headers the standard
+  allows are passed on.
+
 ## 0.1.3 - 2026-11-27
 
 - README: the introduction now comes first, so the collapsed preview on ClawHub shows what the

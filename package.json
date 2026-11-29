@@ -1,6 +1,6 @@
 {
   "name": "@rickysinghmba/openclaw-xmpp",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "XMPP (Jabber) channel for OpenClaw: private, self-hosted chat with your agent in direct messages and group chat rooms (MUC). Works with XMPP clients such as Conversations, Gajim, Monal, Dino and Snikket. Tested with a Prosody server.",
   "type": "module",
   "license": "MIT",

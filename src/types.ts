@@ -34,6 +34,8 @@ export type XmppInboundMessage = {
   isGroup: boolean;
   /** Stanza id from the sender, used for replies (XEP-0461) and receipts. */
   stanzaId?: string;
+  /** Links the sender attached as files (XEP-0066), before any policy check. */
+  attachmentUrls?: string[];
 };
 
 export type XmppProbe = BaseProbeResult<string> & {

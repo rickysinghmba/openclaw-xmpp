@@ -41,6 +41,17 @@ export type XmppSendOptions = {
   replyTo?: string;
   /** Bare JID of the author of the message being replied to. */
   replyToAuthor?: string;
+  /** Marks the message as a file: the link is added as out-of-band data (XEP-0066). */
+  attachmentUrl?: string;
+};
+
+export type XmppUploadSlot = {
+  /** Where to PUT the file. */
+  putUrl: string;
+  /** Where others can GET it afterwards. */
+  getUrl: string;
+  /** Headers the server asks to be sent with the PUT. */
+  headers: Record<string, string>;
 };
 
 export type XmppClient = {
@@ -57,6 +68,11 @@ export type XmppClient = {
     options?: XmppSendOptions,
   ): Promise<string>;
   sendChatState(to: string, type: "chat" | "groupchat", state: "composing" | "paused" | "active"): Promise<void>;
+  /**
+   * Asks the server's upload service (XEP-0363) for a place to put a file.
+   * Rejects when the server has no upload service or refuses the file.
+   */
+  requestUploadSlot(file: { fileName: string; size: number; contentType?: string }): Promise<XmppUploadSlot>;
   joinRoom(room: string): Promise<void>;
   isInRoom(room: string): boolean;
   quit(reason?: string): Promise<void>;
@@ -104,6 +120,8 @@ export function chooseSaslMechanism(params: {
   }
   return mechanism;
 }
+
+const UPLOAD_HEADERS = ["Authorization", "Cookie", "Expires"] as const;
 
 function errorFrom(value: unknown): Error {
   if (value instanceof Error) {
@@ -251,7 +269,7 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
     if (type === "error" || type === "headline") {
       return;
     }
-    if (!stanza.getChildText("body")) {
+    if (!stanza.getChildText("body") && !stanza.getChild("x", NS.oob)) {
       return;
     }
     const from = String(stanza.attrs.from ?? "");
@@ -325,6 +343,59 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
   pingTimer?.unref?.();
   pingTimerRef.current = pingTimer;
 
+  // The upload service is looked up once per connection (XEP-0030, XEP-0363).
+  let uploadService: Promise<{ jid: string; maxFileSize?: number } | undefined> | undefined;
+  const readUploadInfo = async (jid: string): Promise<{ jid: string; maxFileSize?: number } | undefined> => {
+    const info = await entity.iqCaller.request(
+      xml("iq", { type: "get", to: jid }, xml("query", { xmlns: NS.discoInfo })),
+      15_000,
+    );
+    const query = info.getChild("query", NS.discoInfo);
+    if (!query?.getChildren("feature").some((feature) => feature.attrs.var === NS.httpUpload)) {
+      return undefined;
+    }
+    let maxFileSize: number | undefined;
+    for (const form of query.getChildren("x", NS.dataForms)) {
+      for (const field of form.getChildren("field")) {
+        if (field.attrs.var === "max-file-size") {
+          const value = Number(field.getChildText("value"));
+          if (Number.isFinite(value) && value > 0) {
+            maxFileSize = value;
+          }
+        }
+      }
+    }
+    return { jid, ...(maxFileSize !== undefined ? { maxFileSize } : {}) };
+  };
+  const findUploadService = () => {
+    uploadService ??= (async () => {
+      const own = await readUploadInfo(domain).catch(() => undefined);
+      if (own) {
+        return own;
+      }
+      const items = await entity.iqCaller.request(
+        xml("iq", { type: "get", to: domain }, xml("query", { xmlns: NS.discoItems })),
+        15_000,
+      );
+      const jids = (items.getChild("query", NS.discoItems)?.getChildren("item") ?? [])
+        .map((item) => String(item.attrs.jid ?? "").toLowerCase())
+        // Only the server's own components are asked: an item elsewhere is not our upload service.
+        .filter((jid) => jid && !jid.includes("@") && jid.endsWith(`.${domain.toLowerCase()}`))
+        .slice(0, 20);
+      for (const jid of jids) {
+        const found = await readUploadInfo(jid).catch(() => undefined);
+        if (found) {
+          return found;
+        }
+      }
+      return undefined;
+    })().catch((error: unknown) => {
+      uploadService = undefined;
+      throw errorFrom(error);
+    });
+    return uploadService;
+  };
+
   const client: XmppClient = {
     get jid() {
       return boundJid;
@@ -347,6 +418,9 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
           }),
         );
       }
+      if (sendOptions?.attachmentUrl) {
+        children.push(xml("x", { xmlns: NS.oob }, xml("url", {}, sendOptions.attachmentUrl)));
+      }
       if (type === "chat") {
         children.push(xml("request", { xmlns: NS.receipts }));
       }
@@ -360,6 +434,49 @@ export async function connectXmppClient(options: XmppClientOptions): Promise<Xmp
       await entity.send(
         xml("message", { to, type }, xml(state, { xmlns: NS.chatStates }), xml("no-store", { xmlns: NS.noStore })),
       );
+    },
+    async requestUploadSlot(file) {
+      if (!client.isReady()) {
+        throw new Error("XMPP connection is not online");
+      }
+      const service = await findUploadService();
+      if (!service) {
+        throw new Error("The XMPP server has no file upload service (XEP-0363).");
+      }
+      if (service.maxFileSize !== undefined && file.size > service.maxFileSize) {
+        throw new Error(`The file is larger than the server allows (${service.maxFileSize} bytes).`);
+      }
+      const reply = await entity.iqCaller.request(
+        xml(
+          "iq",
+          { type: "get", to: service.jid },
+          xml("request", {
+            xmlns: NS.httpUpload,
+            filename: file.fileName,
+            size: String(file.size),
+            ...(file.contentType ? { "content-type": file.contentType } : {}),
+          }),
+        ),
+        20_000,
+      );
+      const slot = reply.getChild("slot", NS.httpUpload);
+      const put = slot?.getChild("put");
+      const putUrl = String(put?.attrs.url ?? "");
+      const getUrl = String(slot?.getChild("get")?.attrs.url ?? "");
+      if (!putUrl || !getUrl) {
+        throw new Error("The XMPP upload service returned an incomplete answer.");
+      }
+      const headers: Record<string, string> = {};
+      for (const header of put?.getChildren("header") ?? []) {
+        const name = String(header.attrs.name ?? "");
+        // XEP-0363 allows exactly these three; anything else is ignored.
+        const allowed = UPLOAD_HEADERS.find((candidate) => candidate.toLowerCase() === name.toLowerCase());
+        const value = header.getText().replace(/[\r\n]/g, "");
+        if (allowed && value) {
+          headers[allowed] = value;
+        }
+      }
+      return { putUrl, getUrl, headers };
     },
     async joinRoom(room) {
       const roomJid = room.toLowerCase();

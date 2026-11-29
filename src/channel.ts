@@ -57,7 +57,13 @@ import { xmppOutboundBaseAdapter } from "./outbound-base.js";
 import { resolveXmppRoomRequireMention, resolveXmppRoomToolPolicy } from "./policy.js";
 import { probeXmpp } from "./probe.js";
 import { collectRuntimeConfigAssignments, secretTargetRegistryEntries } from "./secret-contract.js";
-import { sendXmppMessages, sendMessageXmpp as sendXmppMessageText, type SendXmppResult } from "./send.js";
+import {
+  sendFileXmpp,
+  sendXmppMessages,
+  sendMessageXmpp as sendXmppMessageText,
+  type SendXmppResult,
+} from "./send.js";
+import { isShareableLink } from "./upload.js";
 import { xmppSetupContract } from "./setup-core.js";
 import type { CoreConfig, XmppProbe } from "./types.js";
 
@@ -117,7 +123,33 @@ const xmppMessageAdapter = defineChannelMessageAdapter({
   },
   send: {
     text: sendXmppMessage,
-    media: (ctx) => sendXmppMessage(ctx, ctx.mediaUrl ? `${ctx.text}\n\nAttachment: ${ctx.mediaUrl}` : ctx.text),
+    media: async (ctx) => {
+      if (!ctx.mediaUrl) {
+        return await sendXmppMessage(ctx);
+      }
+      try {
+        // The caption goes first, then the file, the way XMPP clients send them.
+        if (ctx.text?.trim()) {
+          await sendXmppMessage(ctx);
+        }
+        return toXmppMessageResult(
+          await sendFileXmpp(ctx.to, ctx.mediaUrl, {
+            cfg: ctx.cfg,
+            accountId: ctx.accountId ?? undefined,
+            abortSignal: ctx.signal,
+            onPlatformSendDispatch: ctx.onPlatformSendDispatch,
+            ...(ctx.mediaLocalRoots ? { localRoots: ctx.mediaLocalRoots } : {}),
+            ...(ctx.mediaReadFile ? { readFile: ctx.mediaReadFile } : {}),
+          }),
+        );
+      } catch (error) {
+        // No upload service, or the upload failed: a link can still go out as text.
+        if (!isShareableLink(ctx.mediaUrl)) {
+          throw error;
+        }
+        return await sendXmppMessage(ctx, `Attachment: ${ctx.mediaUrl}`);
+      }
+    },
   },
 });
 

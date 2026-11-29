@@ -158,3 +158,44 @@ test("a user pretending to be a room cannot reach the bot or borrow an allowlist
   assert.equal(botInbox.some((e) => e.stanzaXml.includes("forged room message")), false);
   assert.equal(botInbox.some((e) => e.occupantJid === "boss@example.org"), false);
 });
+
+test("a file is uploaded to the server and arrives as an attachment", { skip }, async (t) => {
+  const botInbox: Received[] = [];
+  const aliceInbox: Received[] = [];
+  const bot = await connect("BOT", botInbox, "claw");
+  const alice = await connect("ALICE", aliceInbox, "alice");
+  t.after(async () => {
+    await bot.quit();
+    await alice.quit();
+  });
+
+  const bytes = Buffer.from(`voice-note-${Math.random().toString(36).slice(2)}`);
+  const slot = await alice.requestUploadSlot({ fileName: "voice note.ogg", size: bytes.byteLength, contentType: "audio/ogg" });
+  assert.match(slot.putUrl, /^https:\/\//);
+  assert.match(slot.getUrl, /^https:\/\//);
+  for (const name of Object.keys(slot.headers)) {
+    assert.ok(["Authorization", "Cookie", "Expires"].includes(name), name);
+  }
+  const put = await fetch(slot.putUrl, {
+    method: "PUT",
+    headers: { ...slot.headers, "Content-Type": "audio/ogg" },
+    body: bytes,
+  });
+  assert.ok(put.ok, `upload failed with HTTP ${put.status}`);
+
+  await alice.sendMessage(env.XMPP_BOT_JID!, "chat", slot.getUrl, { attachmentUrl: slot.getUrl });
+  const event = await waitFor(() => botInbox.find((item) => item.stanzaXml.includes(slot.getUrl)));
+  const projected = projectXmppStanza({ stanzaXml: event.stanzaXml, connectedJid: bot.jid, connectedNick: "claw" });
+  assert.equal(projected.kind, "message");
+  if (projected.kind === "message") {
+    assert.deepEqual(projected.message.attachmentUrls, [slot.getUrl]);
+  }
+  const fetched = await fetch(slot.getUrl);
+  assert.ok(fetched.ok);
+  assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), bytes);
+
+  // The server enforces its size limit before any bytes are sent.
+  await assert.rejects(
+    alice.requestUploadSlot({ fileName: "huge.bin", size: 50 * 1024 * 1024, contentType: "application/octet-stream" }),
+  );
+});
