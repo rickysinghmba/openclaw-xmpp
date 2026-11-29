@@ -6,6 +6,10 @@ Notable changes to this project. Versions follow [semantic versioning](https://s
 
 - New `xmpp-server` skill (`skills/xmpp-server`): sets up a private Prosody server for this
   channel. CI now follows the skill's steps on Ubuntu and runs the live tests against the result.
+- `xmpp-server` skill 0.1.1, after a scan of the skill: the agent's password is passed to Prosody
+  on standard input instead of the command line, the certificate script no longer touches a
+  serial-number file in the output directory and requires an empty directory, and commands are
+  run one at a time, with the config written to a file for review before it is installed.
 
 ## 0.2.0 - 2026-11-29
 

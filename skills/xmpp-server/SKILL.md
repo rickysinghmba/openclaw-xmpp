@@ -1,7 +1,8 @@
 ---
 name: xmpp-server
 description: Set up a private XMPP (Jabber) chat server with Prosody so you can talk to OpenClaw from any XMPP app on your phone or desktop, with group rooms, voice messages and file sharing, on a machine you control. Use to install, check, or troubleshoot a self-hosted chat server for the OpenClaw XMPP channel.
-version: 0.1.0
+version: 0.1.1
+allowed-tools: Bash Read
 metadata:
   openclaw:
     emoji: "💬"
@@ -42,6 +43,15 @@ one of those paths.
 - **Open nothing to the internet.** Do not change a firewall, a router, or DNS. If the user wants
   the server reachable from outside their network, explain what that involves and let them do it.
 - **Keep open registration off.** Accounts are created one by one.
+- **One command at a time.** Run each command below on its own and look at its result before
+  the next. Do not join them into longer command lines.
+
+## Why some steps need `sudo`
+
+Prosody is a system service. Installing its package, placing files under `/etc/prosody`,
+restarting it and creating accounts in its database are the only steps that use `sudo`, and each
+is listed below with what it does. Nothing else in this skill runs as root: the three scripts
+never call `sudo`, and two of them only print or read.
 
 ## 1. Check what is already there
 
@@ -74,21 +84,32 @@ cannot do that, say so before going on: phone apps will not connect without it.
 Debian and Ubuntu:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y prosody
+sudo apt-get update
+```
+
+```bash
+sudo apt-get install -y prosody
 ```
 
 Prosody 0.12 or later is needed for file upload. Other systems: follow
 <https://prosody.im/download>. The paths below are the Debian and Ubuntu ones; on another system
 find the config directory with `prosodyctl about`.
 
-Write the config for the chosen domain. The script prints it and writes nothing itself:
+Write the config for the chosen domain to a file in the user's home directory first. The script
+only prints; it changes nothing on the system:
 
 ```bash
-bash {baseDir}/scripts/render-config.sh DOMAIN | sudo tee /etc/prosody/conf.d/openclaw.cfg.lua >/dev/null
+bash {baseDir}/scripts/render-config.sh DOMAIN > ~/openclaw.cfg.lua
 ```
 
-It adds the chat host, a room service at `conference.DOMAIN`, and file upload at
-`https://DOMAIN:5281/` with a 20 MB limit per file. Show the user the output before writing it.
+The file adds the chat host, a room service at `conference.DOMAIN`, and file upload at
+`https://DOMAIN:5281/` with a 20 MB limit per file. Show it to the user. After their yes, install
+it:
+
+```bash
+sudo install -m 644 ~/openclaw.cfg.lua /etc/prosody/conf.d/openclaw.cfg.lua
+```
+
 Everything else stays as the system's Prosody package set it, including required encryption.
 
 ## 4. Install a certificate
@@ -99,12 +120,19 @@ Chat apps refuse a server without a valid certificate, and so does OpenClaw.
 
 ```bash
 bash {baseDir}/scripts/make-private-ca.sh DOMAIN ~/xmpp-ca
+```
+
+```bash
 sudo install -m 644 ~/xmpp-ca/DOMAIN.crt /etc/prosody/certs/DOMAIN.crt
+```
+
+```bash
 sudo install -m 640 -g prosody ~/xmpp-ca/DOMAIN.key /etc/prosody/certs/DOMAIN.key
 ```
 
 The script creates a certificate authority and a server certificate valid for 397 days, with the
-properties Apple devices require. It writes only in the directory given and never overwrites.
+properties Apple devices require. `~/xmpp-ca` must be a new or empty directory: the script stops
+otherwise, so it never changes or removes an existing file.
 Tell the user:
 
 - `~/xmpp-ca/ca.crt` has to be installed as a trusted certificate on each phone or computer that
@@ -120,20 +148,36 @@ Then restart and check:
 
 ```bash
 sudo systemctl restart prosody
+```
+
+```bash
 sudo prosodyctl check config
+```
+
+```bash
 bash {baseDir}/scripts/check.sh DOMAIN HOST
 ```
 
 ## 5. Create the accounts
 
-The agent's account, with a password generated into a file:
+The agent's account. First generate its password straight into a file only the user can read.
+This file is what the plugin's `passwordFile` setting points at; it is the only thing this skill
+leaves behind outside Prosody's own directories:
 
 ```bash
-umask 077
-mkdir -p ~/.openclaw/secrets
-openssl rand -base64 24 > ~/.openclaw/secrets/xmpp-password
-sudo prosodyctl register openclaw DOMAIN "$(cat ~/.openclaw/secrets/xmpp-password)"
+bash {baseDir}/scripts/new-password-file.sh ~/.openclaw/secrets/xmpp-password
 ```
+
+Then create the account. The password is read from the file through standard input, so it never
+appears on a command line, in the process list, or in `sudo`'s log:
+
+```bash
+cat ~/.openclaw/secrets/xmpp-password ~/.openclaw/secrets/xmpp-password | sudo prosodyctl adduser openclaw@DOMAIN
+```
+
+`prosodyctl adduser` asks for the password twice, which is why the file is sent twice. If it says
+it cannot connect to the server, this Prosody version creates accounts through its admin shell:
+tell the user and let them create the account themselves with the password from the file.
 
 Each person creates their own, typing a password only they know. Give them this command to run
 themselves; do not run it for them:

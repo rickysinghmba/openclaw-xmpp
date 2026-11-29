@@ -42,11 +42,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y prosody
-          bash skills/xmpp-server/scripts/render-config.sh "$XMPP_DOMAIN" | sudo tee /etc/prosody/conf.d/openclaw.cfg.lua
-          prosodyctl about | head -5
+          bash skills/xmpp-server/scripts/render-config.sh "$XMPP_DOMAIN" > "$RUNNER_TEMP/openclaw.cfg.lua"
+          cat "$RUNNER_TEMP/openclaw.cfg.lua"
+          sudo install -m 644 "$RUNNER_TEMP/openclaw.cfg.lua" /etc/prosody/conf.d/openclaw.cfg.lua
       - name: "Skill step 4: private CA and server certificate"
         run: |
           bash skills/xmpp-server/scripts/make-private-ca.sh "$XMPP_DOMAIN" "$RUNNER_TEMP/xmpp-ca"
+          test "$(ls "$RUNNER_TEMP/xmpp-ca" | wc -l)" = "4"
+          # A directory that already holds something is left alone.
+          if bash skills/xmpp-server/scripts/make-private-ca.sh "$XMPP_DOMAIN" "$RUNNER_TEMP/xmpp-ca"; then exit 1; fi
           sudo install -m 644 "$RUNNER_TEMP/xmpp-ca/$XMPP_DOMAIN.crt" "/etc/prosody/certs/$XMPP_DOMAIN.crt"
           sudo install -m 640 -g prosody "$RUNNER_TEMP/xmpp-ca/$XMPP_DOMAIN.key" "/etc/prosody/certs/$XMPP_DOMAIN.key"
           sudo systemctl restart prosody
@@ -54,12 +58,14 @@ jobs:
           sudo prosodyctl check config
       - name: "Skill step 5: accounts"
         run: |
-          umask 077
-          mkdir -p "$RUNNER_TEMP/secrets"
+          # The password reaches prosodyctl on standard input, never on a command line.
           for user in openclaw alice; do
-            openssl rand -hex 16 > "$RUNNER_TEMP/secrets/$user"
-            sudo prosodyctl register "$user" "$XMPP_DOMAIN" "$(cat "$RUNNER_TEMP/secrets/$user")"
+            bash skills/xmpp-server/scripts/new-password-file.sh "$RUNNER_TEMP/secrets/$user"
+            cat "$RUNNER_TEMP/secrets/$user" "$RUNNER_TEMP/secrets/$user" | sudo prosodyctl adduser "$user@$XMPP_DOMAIN"
           done
+          # The script refuses to replace an existing password file.
+          if bash skills/xmpp-server/scripts/new-password-file.sh "$RUNNER_TEMP/secrets/openclaw"; then exit 1; fi
+          test "$(stat -c '%a' "$RUNNER_TEMP/secrets/openclaw")" = "600"
           {
             echo "XMPP_BOT_JID=openclaw@$XMPP_DOMAIN"
             echo "XMPP_BOT_PASSWORD=$(cat "$RUNNER_TEMP/secrets/openclaw")"
