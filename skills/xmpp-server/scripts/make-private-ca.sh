@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Creates a small private certificate authority and a server certificate for a chat
 # server that has no public domain name (a home network or this machine).
-# Writes only inside OUT_DIR and refuses to overwrite existing files.
+# Writes exactly four new files inside OUT_DIR. It stops if OUT_DIR already holds anything,
+# so it never changes or removes a file that was there before.
 # Usage: bash make-private-ca.sh DOMAIN OUT_DIR
 set -eu
 
@@ -14,13 +15,11 @@ if ! [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9
 fi
 command -v openssl >/dev/null 2>&1 || { echo "openssl is not installed" >&2; exit 1; }
 
+if [ -e "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
+  echo "$out is not empty; choose a new or empty directory" >&2
+  exit 1
+fi
 mkdir -p "$out"
-for name in ca.key ca.crt "$domain.key" "$domain.crt"; do
-  if [ -e "$out/$name" ]; then
-    echo "$out/$name already exists; choose an empty directory" >&2
-    exit 1
-  fi
-done
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -60,11 +59,12 @@ openssl genrsa -out "$out/ca.key" 2048 2>/dev/null
 openssl req -x509 -new -config "$work/ca.cnf" -key "$out/ca.key" -sha256 -days 3650 -out "$out/ca.crt"
 openssl genrsa -out "$out/$domain.key" 2048 2>/dev/null
 openssl req -new -config "$work/leaf.cnf" -key "$out/$domain.key" -out "$work/leaf.csr"
-openssl x509 -req -in "$work/leaf.csr" -CA "$out/ca.crt" -CAkey "$out/ca.key" -CAcreateserial \
+# The serial number file lives in the temporary directory, never in OUT_DIR.
+openssl x509 -req -in "$work/leaf.csr" -CA "$out/ca.crt" -CAkey "$out/ca.key" \
+  -CAserial "$work/ca.srl" -CAcreateserial \
   -sha256 -days 397 -extfile "$work/leaf.ext" -out "$work/leaf.crt" 2>/dev/null
 # The server sends its own certificate followed by the CA's.
 cat "$work/leaf.crt" "$out/ca.crt" > "$out/$domain.crt"
-rm -f "$out/ca.srl"
 chmod 644 "$out/ca.crt" "$out/$domain.crt"
 
 echo "created in $out:"
